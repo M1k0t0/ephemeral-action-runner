@@ -38,6 +38,9 @@ func TestRunPreflightPreservesFailedDiagnosticOutput(t *testing.T) {
 		if len(result.Failures) != 1 || result.Failures[0].Gate != "daemon diagnostics" {
 			t.Fatalf("preflight failures = %+v", result.Failures)
 		}
+		if len(result.Warnings) != 2 || result.Warnings[0].ID != "root-user" || result.Warnings[1].ID != "zfs-offset-sync" {
+			t.Fatalf("preflight warnings = %+v", result.Warnings)
+		}
 		detail := result.Failures[0].Detail
 		if guidance := result.Failures[0].Resolution; !strings.Contains(guidance, "Docker's sign-in service") || strings.Contains(guidance, "sbx login") {
 			t.Errorf("unexpected authentication timeout guidance: %q", guidance)

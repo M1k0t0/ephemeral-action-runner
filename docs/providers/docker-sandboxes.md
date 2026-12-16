@@ -78,7 +78,9 @@ One creation uses `dockerSandboxes.createTimeoutSeconds` (default `600`). Large 
 
 The wizard can select a signed GHCR prebuilt template from the EPAR catalog or build and import the template locally. The recipes in `templates/docker-sandboxes` remain reproducible local-build inputs, while the catalog's immutable package entries are the prebuilt image authority.
 
-When `sbx diagnose` exits nonzero with a complete report, EPAR shows the command error alongside failed checks. A schema `1.0` failure might read `"Authentication": "not signed in" (hint: "Run: sbx login")`. A schema `1.1` timeout might read `"Authentication" [id="authentication"]: "check timed out" (hint: "This check did not complete within 5s")`. After addressing the cause, press `R` in the provider menu to refresh. See [troubleshooting](../troubleshooting.md#docker-sandboxes-is-unavailable-or-its-preflight-fails) for next steps.
+When `sbx diagnose` exits nonzero with a complete report, EPAR shows the command error alongside failed checks. A schema `1.0` failure might read `"Authentication": "not signed in" (hint: "Run: sbx login")`. A schema `1.1` timeout might read `"Authentication" [id="authentication"]: "check timed out" (hint: "This check did not complete within 5s")`.
+
+The wizard lists warnings from the same report in their original order, even when a check fails. For example, an authentication timeout can appear together with warnings about running as root and slow ZFS image builds. EPAR adds advice for recognized check IDs. After addressing the failure, press `R` in the provider menu to refresh. See [troubleshooting](../troubleshooting.md#docker-sandboxes-is-unavailable-or-its-preflight-fails) for next steps.
 
 EPAR omits verbose check details and raw diagnostic stderr. Run `sbx diagnose --json` locally for the full report. Invalid or truncated output cannot supply check hints. During normal operation, warnings keep their existing rate limit and uncertain runners continue to consume capacity. After authentication is restored, the running controller rechecks health on its normal schedule and may replace quarantined runners.
 

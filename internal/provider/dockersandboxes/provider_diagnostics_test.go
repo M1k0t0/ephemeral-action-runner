@@ -59,9 +59,12 @@ func TestVerifyHostReadinessV11(t *testing.T) {
 		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: read("timeout")}, err: exitErr},
 		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: read("ready")}},
 	)
-	_, err := p.VerifyHostReadiness(context.Background())
+	failed, err := p.VerifyHostReadiness(context.Background())
 	if !errors.Is(err, exitErr) || !strings.Contains(err.Error(), "authentication") || !strings.Contains(err.Error(), "check timed out") || !strings.Contains(err.Error(), "This check did not complete within 5s") {
 		t.Errorf("missing authentication timeout or original error: %v", err)
+	}
+	if failed.ChecksPassed != 15 || failed.ChecksWarned != 2 || failed.ChecksFailed != 1 || failed.ChecksSkipped != 3 || len(failed.Warnings) != 2 {
+		t.Errorf("missing counts or warnings on failure: %+v", failed)
 	}
 	ready, err := p.VerifyHostReadiness(context.Background())
 	if err != nil || ready.ChecksPassed != 16 || ready.ChecksWarned != 2 || ready.ChecksFailed != 0 || ready.ChecksSkipped != 3 {
@@ -86,15 +89,15 @@ func TestVerifyHostReadinessSanitizesDecodedFields(t *testing.T) {
 }
 
 func TestVerifyHostReadinessRejectsTruncatedDiagnostics(t *testing.T) {
-	const report = `{"version":"1.1","checks":[{"id":"daemon","name":"Daemon","status":"fail","hint":"untrusted hint"}],"summary":{"pass":0,"warn":0,"fail":1,"skip":0}}`
+	const report = `{"version":"1.1","checks":[{"id":"daemon","name":"Daemon","status":"fail","hint":"untrusted hint"},{"id":"disk-space","name":"Disk","status":"warn"}],"summary":{"pass":0,"warn":1,"fail":1,"skip":0}}`
 	// The captured prefix alone would parse as a complete failure report.
 	for _, result := range []provider.ExecResult{
 		{Stdout: report + strings.Repeat(" ", diagnosticOutputLimit-len(report)) + "x"},
 		{Stdout: report, Stderr: strings.Repeat("x", diagnosticOutputLimit+1)},
 	} {
 		p, done := scriptedProvider(t, commandStep{args: []string{"diagnose", "--json"}, result: result})
-		_, err := p.VerifyHostReadiness(context.Background())
-		if err == nil || !strings.Contains(err.Error(), "output limit") || strings.Contains(err.Error(), "untrusted hint") {
+		got, err := p.VerifyHostReadiness(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "output limit") || strings.Contains(err.Error(), "untrusted hint") || len(got.Warnings) != 0 {
 			t.Fatalf("expected only the output limit error, got %.200v", err)
 		}
 		done()

@@ -82,7 +82,7 @@ func prepareInitDockerSandboxesReadiness(ctx context.Context) (dockersandboxes.H
 	}
 	readiness, readinessErr := initDockerSandboxesDiagnose(ctx, binary)
 	if readinessErr != nil && daemonStartErr != nil {
-		return dockersandboxes.HostReadiness{}, fmt.Errorf("automatic 'sbx daemon start --detach' failed: %v; diagnostics also failed: %w", daemonStartErr, readinessErr)
+		return readiness, fmt.Errorf("automatic 'sbx daemon start --detach' failed: %v; diagnostics also failed: %w", daemonStartErr, readinessErr)
 	}
 	return readiness, readinessErr
 }
@@ -883,6 +883,9 @@ func promptInitProviderChoiceWizard(ctx context.Context, projectRoot string, hos
 			if len(promotionFailures) == 0 {
 				fmt.Fprintf(out, "  FAIL [prerequisites]: %s\n", prerequisites.DockerSandboxesStatus)
 			}
+			for _, warning := range preflight.Warnings {
+				fmt.Fprintf(out, "    Warning: %s\n", warning)
+			}
 			prerequisites.DockerSandboxesAvailable = false
 			prerequisites.DockerSandboxesStatus = "UNAVAILABLE — promoted admission did not pass; review the failures above"
 		}
@@ -1467,24 +1470,27 @@ func detectInitProviderPrerequisites(ctx context.Context, hostPlatform sandboxpr
 		readinessContext, cancel := context.WithTimeout(ctx, 30*time.Second)
 		readiness, err := initDockerSandboxesReadiness(readinessContext)
 		cancel()
+		var status strings.Builder
 		if err == nil {
 			result.DockerSandboxesAvailable = true
-			result.DockerSandboxesStatus = fmt.Sprintf("READY — Docker and sbx diagnostics passed (%d pass, %d warn, %d fail, %d skip)", readiness.ChecksPassed, readiness.ChecksWarned, readiness.ChecksFailed, readiness.ChecksSkipped)
-			for _, warning := range readiness.Warnings {
-				result.DockerSandboxesStatus += "\n     Warning: " + warning
-			}
+			fmt.Fprintf(&status, "READY — Docker and sbx diagnostics passed (%d pass, %d warn, %d fail, %d skip)", readiness.ChecksPassed, readiness.ChecksWarned, readiness.ChecksFailed, readiness.ChecksSkipped)
 		} else {
-			result.DockerSandboxesStatus = fmt.Sprintf("UNAVAILABLE — sbx readiness failed: %v", err)
-			if !strings.Contains(err.Error(), "sbx diagnose --json") {
-				result.DockerSandboxesStatus += ". Run 'sbx diagnose --json' and review the hints for each failed check."
+			message := err.Error()
+			fmt.Fprintf(&status, "UNAVAILABLE — sbx readiness failed: %s", message)
+			if !strings.Contains(message, "sbx diagnose --json") {
+				status.WriteString(". Run 'sbx diagnose --json' and review the hints for each failed check.")
 			}
 			var failure *sandboxcli.DiagnosticError
 			if errors.As(err, &failure) {
 				if guidance := failure.Guidance(); guidance != "" {
-					result.DockerSandboxesStatus += "\n     Action: " + guidance
+					fmt.Fprintf(&status, "\n     Action: %s", guidance)
 				}
 			}
 		}
+		for _, warning := range readiness.Warnings {
+			fmt.Fprintf(&status, "\n     Warning: %s", warning)
+		}
+		result.DockerSandboxesStatus = status.String()
 	}
 
 	switch {

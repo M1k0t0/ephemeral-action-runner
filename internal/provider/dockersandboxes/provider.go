@@ -153,7 +153,7 @@ type HostReadiness struct {
 	ChecksWarned  int
 	ChecksFailed  int
 	ChecksSkipped int
-	Warnings      []string
+	Warnings      []sandboxcli.DiagnosticWarning
 }
 
 type commandRequest struct {
@@ -446,16 +446,18 @@ func waitForContext(ctx context.Context, duration time.Duration) error {
 // VerifyHostReadiness requires machine-readable Docker Sandboxes diagnostics
 // to contain at least one passing check and no failed checks. Warnings and
 // skipped checks do not make an otherwise healthy installation unavailable.
+// A validated report supplies counts and warnings even when admission fails.
 func (p *Provider) VerifyHostReadiness(ctx context.Context) (HostReadiness, error) {
-	readiness, failure := p.readHostReadiness(ctx)
-	if failure != nil {
-		return HostReadiness{}, fmt.Errorf("%w; run 'sbx diagnose --json' and review its output", failure)
+	report, failure := p.readHostReadiness(ctx)
+	readiness := HostReadiness{
+		ChecksPassed: report.Passed, ChecksWarned: report.Warned,
+		ChecksFailed: report.Failed, ChecksSkipped: report.Skipped,
+		Warnings: report.Warnings(),
 	}
-	return HostReadiness{
-		ChecksPassed: readiness.Passed, ChecksWarned: readiness.Warned,
-		ChecksFailed: readiness.Failed, ChecksSkipped: readiness.Skipped,
-		Warnings: readiness.Warnings(),
-	}, nil
+	if failure != nil {
+		return readiness, fmt.Errorf("%w; run 'sbx diagnose --json' and review its output", failure)
+	}
+	return readiness, nil
 }
 
 func (p *Provider) Create(ctx context.Context, request provider.CreateRequest) (provider.Instance, error) {

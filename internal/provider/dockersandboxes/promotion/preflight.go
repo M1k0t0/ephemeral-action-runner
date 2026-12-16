@@ -39,6 +39,7 @@ type Failure struct {
 
 type PreflightResult struct {
 	Failures []Failure
+	Warnings []sandboxcli.DiagnosticWarning
 }
 
 type HostSpace = sandboxcapacity.HostSpace
@@ -141,7 +142,9 @@ func RunPreflight(ctx context.Context, record Record, opts PreflightOptions) Pre
 		add("daemon health", err.Error(), "Start or repair the Docker Sandboxes daemon, confirm sbx daemon status --json reports running, then rerun setup.")
 	}
 
-	if _, failure := sandboxcli.EvaluateDiagnostics(sandboxcli.Diagnose(ctx, opts.RunSBX)); failure != nil {
+	report, failure := sandboxcli.EvaluateDiagnostics(sandboxcli.Diagnose(ctx, opts.RunSBX))
+	result.Warnings = report.Warnings()
+	if failure != nil {
 		resolution := "Run sbx diagnose --json and review the hints for any failed checks, then rerun setup."
 		if guidance := failure.Guidance(); guidance != "" {
 			resolution = guidance + " " + resolution

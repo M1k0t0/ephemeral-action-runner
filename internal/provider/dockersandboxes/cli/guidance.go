@@ -20,15 +20,26 @@ func (e *DiagnosticError) Guidance() string {
 	return strings.Join(actions, " ")
 }
 
-// Warnings provides brief setup advice without changing admission or replaying
-// long system administration commands from the diagnostic hints.
-func (report DiagnosticReport) Warnings() []string {
-	var warnings []string
+// DiagnosticWarning retains one non-blocking check from a validated report.
+type DiagnosticWarning struct {
+	DiagnosticCheck
+}
+
+// String keeps unknown checks visible without replaying raw administration
+// commands from sbx hints. Only recognized IDs receive additional advice.
+func (w DiagnosticWarning) String() string {
+	text := w.summary()
+	if action := w.guidance(); action != "" {
+		text += " — " + action
+	}
+	return text
+}
+
+func (report DiagnosticReport) Warnings() []DiagnosticWarning {
+	var warnings []DiagnosticWarning
 	for _, check := range report.Checks {
 		if check.Status == "warn" {
-			if action := check.guidance(); action != "" {
-				warnings = append(warnings, check.summary()+" — "+action)
-			}
+			warnings = append(warnings, DiagnosticWarning{check})
 		}
 	}
 	return warnings

@@ -37,14 +37,37 @@ func TestDiagnosticGuidanceUsesOnlyExactCheckIDs(t *testing.T) {
 			if tt.login && !strings.Contains(advice, "sbx login") || !tt.login && advice != "" {
 				t.Fatalf("unexpected failure guidance: %q", advice)
 			}
-			if got.Version == "1.0" {
-				if len(got.Warnings()) != 0 || strings.Contains(failure.Error(), "id=") {
-					t.Fatalf("legacy report received ID-specific text: %v %v", failure, got.Warnings())
-				}
-			} else if warnings := got.Warnings(); len(warnings) != 1 || !strings.Contains(warnings[0], "free space") {
+			warnings := got.Warnings()
+			if len(warnings) != 1 || warnings[0].Name != "Storage" {
 				t.Fatalf("unexpected warnings: %v", warnings)
 			}
+			if got.Version == "1.0" {
+				if warnings[0].String() != `"Storage"` || strings.Contains(failure.Error(), "id=") {
+					t.Fatalf("legacy report received ID-specific text: %v %v", failure, warnings)
+				}
+			} else if warnings[0].ID != "disk-space" || !strings.Contains(warnings[0].String(), "free space") {
+				t.Fatalf("missing disk-space guidance: %v", warnings)
+			}
 		})
+	}
+}
+
+func TestDiagnosticWarningsPreserveUnknownChecksAndSanitizeOutput(t *testing.T) {
+	const report = `{"version":"1.1","checks":[
+		{"id":"future","name":"First\ncheck","status":"warn","message":"API_TOKEN\u003dprivate","hint":"private instructions"},
+		{"id":"daemon","name":"Service","status":"fail"},
+		{"id":"future","name":"Second","status":"warn","message":"enabled"}
+	],"summary":{"pass":0,"warn":2,"fail":1,"skip":0}}`
+	got, failure := EvaluateDiagnostics([]byte(report), nil)
+	warnings := got.Warnings()
+	if failure == nil || len(warnings) != 2 || warnings[0].ID != "future" || warnings[1].Name != "Second" {
+		t.Fatalf("unexpected warnings or failure: %v, %v", warnings, failure)
+	}
+	if text := warnings[0].String(); !strings.Contains(text, `First\ncheck`) || !strings.Contains(text, "[REDACTED]") || strings.Contains(text, "private") {
+		t.Errorf("unsafe warning: %s", text)
+	}
+	if text := warnings[1].String(); text != `"Second" [id="future"]: "enabled"` {
+		t.Errorf("unexpected advice for unknown check: %s", text)
 	}
 }
 
