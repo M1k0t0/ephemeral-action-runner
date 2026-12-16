@@ -146,7 +146,7 @@ The `best-effort` and `required` modes remain available as explicit configuratio
 
 The wizard marks Docker Sandboxes unavailable, or `sbx diagnose --format json` reports failures. Before sbx v0.48, use `sbx diagnose --output json` instead.
 
-This upgrade targets sbx v0.53.0, which includes the upstream fix for affected native Windows installations described in [Docker issue #157](https://github.com/docker/sbx-releases/issues/157#issuecomment-6809608122). The current EPAR checkout has been validated only on the Windows amd64 test machine; live macOS and Linux validation with v0.53.0 remains pending.
+sbx v0.53.0 includes the upstream fix for affected native Windows installations described in [Docker issue #157](https://github.com/docker/sbx-releases/issues/157#issuecomment-6809608122). The v0.53.0 validation covered a Windows amd64 test machine. Live macOS and Linux runner validation with that version remains pending.
 
 If upgrading to sbx v0.48 or later causes `docker sandbox template inventory parse failure: category=invalid_root_type`, update EPAR and rerun `./start`. Those sbx versions changed inventory JSON from wrapped objects to arrays. This error occurs while parsing the inventory and does not indicate image corruption; clearing the image cache or rebuilding Full is unnecessary for this failure.
 
@@ -160,7 +160,14 @@ Check the diagnostic result before editing configuration:
 sbx diagnose --format json
 ```
 
-EPAR requires a controller architecture with an available Linux guest template and at least one diagnostic pass with zero failures. Diagnostic warnings and skipped checks remain visible but do not disable the provider. Review the failed item and its hint in the JSON output, fix the prerequisite, then choose `R` to refresh availability; do not manually force a provider selection or substitute a compatibility provider for a configured Docker Sandboxes pool. Use `C. Show compatibility providers` only when you deliberately intend to create or maintain a compatibility configuration.
+Run the command as the same OS user that runs EPAR. EPAR accepts JSON versions `1.0` and `1.1`. Both show validated failed checks alongside any exit error. With `1.1`, EPAR also shows the check ID and can suggest a specific action. If you only see `exit status 1` or an unsupported version error, check the JSON `version` and the EPAR revision you are running.
+
+- For `authentication` with `check timed out`, check connectivity to Docker's sign-in service, including any proxy or firewall. A timeout alone does not establish that the user is signed out.
+- If authentication explicitly reports `not signed in`, run `sbx login` as the EPAR user.
+- A `root-user` warning allows the diagnostic check to pass, but sbx cannot start a sandbox with a workspace as root. Run the sbx daemon and EPAR under the same regular user.
+- A `zfs-offset-sync` warning indicates that building a sandbox image can take hours. EPAR leaves the host's ZFS settings unchanged.
+
+After addressing the failure, press `R` in the provider menu to refresh. The wizard does not retry authentication automatically. Admission needs a matching Linux guest template, a zero command exit, at least one passing check and no failed checks. Warnings and skips remain non-blocking. Use `C. Show compatibility providers` only when you deliberately intend to create or maintain a compatibility configuration.
 
 ## Docker Sandboxes daemon health passes but inventory hangs
 

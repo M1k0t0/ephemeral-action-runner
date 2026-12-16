@@ -142,7 +142,11 @@ func RunPreflight(ctx context.Context, record Record, opts PreflightOptions) Pre
 	}
 
 	if _, failure := sandboxcli.EvaluateDiagnostics(sandboxcli.Diagnose(ctx, opts.RunSBX)); failure != nil {
-		add("daemon diagnostics", failure.Error(), "Run sbx diagnose --format json and review the hints for any failed checks, then rerun setup.")
+		resolution := "Run sbx diagnose --format json and review the hints for any failed checks, then rerun setup."
+		if guidance := failure.Guidance(); guidance != "" {
+			resolution = guidance + " " + resolution
+		}
+		add("daemon diagnostics", failure.Error(), resolution)
 	}
 
 	templateOutput, templateErr := opts.RunSBX(ctx, []string{"template", "ls", "--json"})

@@ -47,7 +47,11 @@ func (e *DiagnosticError) Error() string {
 		failures := make([]string, 0, e.Report.Failed)
 		for _, check := range e.Report.Checks {
 			if check.Status == "fail" {
-				failures = append(failures, check.description())
+				detail := check.summary()
+				if check.Hint != "" {
+					detail += " (hint: " + quoteField(check.Hint) + ")"
+				}
+				failures = append(failures, detail)
 			}
 		}
 		parts = append(parts, fmt.Sprintf("docker sandboxes diagnostics reported %d failed check(s): %s", e.Report.Failed, strings.Join(failures, "; ")))
@@ -57,16 +61,13 @@ func (e *DiagnosticError) Error() string {
 	return strings.Join(parts, "; ")
 }
 
-func (check DiagnosticCheck) description() string {
+func (check DiagnosticCheck) summary() string {
 	detail := quoteField(check.Name)
 	if check.ID != "" {
 		detail += " [id=" + quoteField(check.ID) + "]"
 	}
 	if check.Message != "" {
 		detail += ": " + quoteField(check.Message)
-	}
-	if check.Hint != "" {
-		detail += " (hint: " + quoteField(check.Hint) + ")"
 	}
 	return detail
 }

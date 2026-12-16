@@ -332,6 +332,9 @@ func TestRunPreflightPreservesFailedDiagnosticOutput(t *testing.T) {
 			t.Fatalf("preflight failures = %+v", result.Failures)
 		}
 		detail := result.Failures[0].Detail
+		if guidance := result.Failures[0].Resolution; !strings.Contains(guidance, "Docker's sign-in service") || strings.Contains(guidance, "sbx login") {
+			t.Errorf("unexpected authentication timeout guidance: %q", guidance)
+		}
 		for _, want := range []string{"exit status 1", "authentication", "check timed out", "within 5s"} {
 			if !strings.Contains(detail, want) {
 				t.Errorf("diagnostic detail %q missing %q", detail, want)

@@ -153,6 +153,7 @@ type HostReadiness struct {
 	ChecksWarned  int
 	ChecksFailed  int
 	ChecksSkipped int
+	Warnings      []string
 }
 
 type commandRequest struct {
@@ -453,6 +454,7 @@ func (p *Provider) VerifyHostReadiness(ctx context.Context) (HostReadiness, erro
 	return HostReadiness{
 		ChecksPassed: readiness.Passed, ChecksWarned: readiness.Warned,
 		ChecksFailed: readiness.Failed, ChecksSkipped: readiness.Skipped,
+		Warnings: readiness.Warnings(),
 	}, nil
 }
 

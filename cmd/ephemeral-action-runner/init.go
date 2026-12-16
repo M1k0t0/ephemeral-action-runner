@@ -30,6 +30,7 @@ import (
 	"github.com/solutionforest/ephemeral-action-runner/internal/provider"
 	"github.com/solutionforest/ephemeral-action-runner/internal/provider/dockersandboxes"
 	sandboxcapacity "github.com/solutionforest/ephemeral-action-runner/internal/provider/dockersandboxes/capacity"
+	sandboxcli "github.com/solutionforest/ephemeral-action-runner/internal/provider/dockersandboxes/cli"
 	sandboxpolicy "github.com/solutionforest/ephemeral-action-runner/internal/provider/dockersandboxes/policy"
 	sandboxpromotion "github.com/solutionforest/ephemeral-action-runner/internal/provider/dockersandboxes/promotion"
 	providerregistry "github.com/solutionforest/ephemeral-action-runner/internal/provider/registry"
@@ -1469,10 +1470,19 @@ func detectInitProviderPrerequisites(ctx context.Context, hostPlatform sandboxpr
 		if err == nil {
 			result.DockerSandboxesAvailable = true
 			result.DockerSandboxesStatus = fmt.Sprintf("READY — Docker and sbx diagnostics passed (%d pass, %d warn, %d fail, %d skip)", readiness.ChecksPassed, readiness.ChecksWarned, readiness.ChecksFailed, readiness.ChecksSkipped)
+			for _, warning := range readiness.Warnings {
+				result.DockerSandboxesStatus += "\n     Warning: " + warning
+			}
 		} else {
 			result.DockerSandboxesStatus = fmt.Sprintf("UNAVAILABLE — sbx readiness failed: %v", err)
 			if !strings.Contains(err.Error(), "sbx diagnose --format json") {
 				result.DockerSandboxesStatus += ". Run 'sbx diagnose --format json' and review the hints for each failed check."
+			}
+			var failure *sandboxcli.DiagnosticError
+			if errors.As(err, &failure) {
+				if guidance := failure.Guidance(); guidance != "" {
+					result.DockerSandboxesStatus += "\n     Action: " + guidance + " Press R to recheck."
+				}
 			}
 		}
 	}
