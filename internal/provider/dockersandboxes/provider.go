@@ -1550,11 +1550,17 @@ func (p *Provider) readHostReadiness(ctx context.Context) (sandboxcli.Diagnostic
 }
 
 func diagnosticFailureSummary(report sandboxcli.DiagnosticSummary) string {
-	failures := make([]string, 0, len(report.Failures))
-	for _, failure := range report.Failures {
+	failures := make([]string, 0, report.Failed)
+	for _, failure := range report.Checks {
+		if failure.Status != "fail" {
+			continue
+		}
 		// Quote each field to keep multiline/control characters inside one log
 		// event, and redact decoded text as well as the command's raw output.
 		detail := fmt.Sprintf("%q", provider.RedactText(failure.Name))
+		if failure.ID != "" {
+			detail += fmt.Sprintf(" [id=%q]", provider.RedactText(failure.ID))
+		}
 		if failure.Message != "" {
 			detail += fmt.Sprintf(": %q", provider.RedactText(failure.Message))
 		}

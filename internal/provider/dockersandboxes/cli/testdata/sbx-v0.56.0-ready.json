@@ -1,0 +1,27 @@
+{
+  "version": "1.1",
+  "checks": [
+    {"id": "cli-binary", "name": "CLI binary", "status": "pass", "message": "found"},
+    {"id": "binary-version", "name": "Binary version", "status": "pass", "message": "v0.56.0"},
+    {"id": "host-processes", "name": "Host processes", "status": "pass"},
+    {"id": "daemon", "name": "Daemon", "status": "pass", "message": "healthy"},
+    {"id": "daemon-diagnostics", "name": "Daemon diagnostics", "status": "pass", "message": "collected"},
+    {"id": "virtualization", "name": "Virtualization", "status": "pass", "message": "supported"},
+    {"id": "mkfs.erofs", "name": "mkfs.erofs", "status": "pass", "message": "found"},
+    {"id": "mkfs.ext4", "name": "mkfs.ext4", "status": "pass", "message": "found"},
+    {"id": "root-user", "name": "Root user", "status": "warn", "message": "running as root", "hint": "A sandbox with a workspace cannot start as root."},
+    {"id": "storage-directories", "name": "Storage directories", "status": "pass"},
+    {"id": "directory-permissions", "name": "Directory permissions", "status": "pass"},
+    {"id": "disk-space", "name": "Disk space", "status": "pass"},
+    {"id": "zfs-offset-sync", "name": "ZFS offset sync", "status": "warn", "message": "enabled", "hint": "Building a sandbox image can take hours."},
+    {"id": "ecryptfs", "name": "eCryptfs", "status": "skip"},
+    {"id": "version-match", "name": "Version match", "status": "pass"},
+    {"id": "socket", "name": "Socket", "status": "pass"},
+    {"id": "ssh-client-config", "name": "SSH client config", "status": "pass"},
+    {"id": "claude-desktop-ssh-shell", "name": "Claude Desktop SSH shell", "status": "skip"},
+    {"id": "authentication", "name": "Authentication", "status": "pass", "message": "authenticated"},
+    {"id": "global-network-policy", "name": "Global network policy", "status": "pass"},
+    {"id": "tls-trust-store", "name": "TLS trust store", "status": "skip"}
+  ],
+  "summary": {"pass": 16, "warn": 2, "fail": 0, "skip": 3}
+}

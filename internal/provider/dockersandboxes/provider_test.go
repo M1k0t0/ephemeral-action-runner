@@ -2866,6 +2866,31 @@ func TestDiagnosticsUsesBoundedMachineReadableCommands(t *testing.T) {
 	done()
 }
 
+func TestVerifyHostReadinessV11(t *testing.T) {
+	read := func(state string) string {
+		t.Helper()
+		data, err := os.ReadFile("cli/testdata/sbx-v0.56.0-" + state + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	exitErr := errors.New("exit status 1")
+	p, done := scriptedProvider(t,
+		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: read("timeout")}, err: exitErr},
+		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: read("ready")}},
+	)
+	_, err := p.VerifyHostReadiness(context.Background())
+	if !errors.Is(err, exitErr) || !strings.Contains(err.Error(), "authentication") || !strings.Contains(err.Error(), "check timed out") || !strings.Contains(err.Error(), "This check did not complete within 5s") {
+		t.Errorf("missing authentication timeout or original error: %v", err)
+	}
+	ready, err := p.VerifyHostReadiness(context.Background())
+	if err != nil || ready.ChecksPassed != 16 || ready.ChecksWarned != 2 || ready.ChecksFailed != 0 || ready.ChecksSkipped != 3 {
+		t.Errorf("readiness after authentication = %+v, %v", ready, err)
+	}
+	done()
+}
+
 func TestVerifyHostReadinessAcceptsWarningsWithPassingChecksAndNoFailures(t *testing.T) {
 	p, done := scriptedProvider(t,
 		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"pass","message":"healthy","detail":"","hint":""},{"name":"optional update","status":"warn","message":"available","detail":"","hint":""}],"summary":{"pass":1,"warn":1,"fail":0,"skip":0}}`}},

@@ -7,15 +7,20 @@ import (
 )
 
 type DiagnosticSummary struct {
-	Passed   int
-	Warned   int
-	Failed   int
-	Skipped  int
-	Failures []DiagnosticFailure
+	Version string
+	Passed  int
+	Warned  int
+	Failed  int
+	Skipped int
+	Checks  []DiagnosticCheck
 }
 
-type DiagnosticFailure struct {
+// DiagnosticCheck keeps the display name separate from the stable ID added in
+// schema 1.1. A 1.0 check always has an empty ID, even if extra fields exist.
+type DiagnosticCheck struct {
+	ID      string
 	Name    string
+	Status  string
 	Message string
 	Hint    string
 }
@@ -29,44 +34,38 @@ func ParseDiagnostics(data []byte) (DiagnosticSummary, error) {
 		return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics returned an unsupported json schema")
 	}
 	var version string
-	if json.Unmarshal(report["version"], &version) != nil || version != "1.0" {
-		return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics returned an unsupported schema version")
+	if json.Unmarshal(report["version"], &version) != nil || (version != "1.0" && version != "1.1") {
+		return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics returned an unsupported schema version (supported: 1.0 and 1.1)")
 	}
 	var checks []map[string]json.RawMessage
 	if json.Unmarshal(report["checks"], &checks) != nil || len(checks) == 0 {
 		return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics omitted its checks")
 	}
 	counts := map[string]int{"pass": 0, "warn": 0, "fail": 0, "skip": 0}
-	var failures []DiagnosticFailure
-	for _, check := range checks {
-		var name, status string
-		if json.Unmarshal(check["name"], &name) != nil || strings.TrimSpace(name) == "" || strings.ContainsRune(name, 0) {
+	parsed := make([]DiagnosticCheck, len(checks))
+	for i, raw := range checks {
+		check := &parsed[i]
+		if version == "1.1" && (json.Unmarshal(raw["id"], &check.ID) != nil || check.ID == "") {
+			return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics schema 1.1 requires a nonempty string id for check %d", i+1)
+		}
+		if json.Unmarshal(raw["name"], &check.Name) != nil || strings.TrimSpace(check.Name) == "" || strings.ContainsRune(check.Name, 0) {
 			return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics returned an unsupported check schema")
 		}
-		for _, field := range []string{"message", "detail", "hint"} {
-			if raw, present := check[field]; present {
-				var text *string
-				if json.Unmarshal(raw, &text) != nil {
-					return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics returned an unsupported check schema")
-				}
+		// Omitted or null presentation fields stay empty. Do not retain verbose detail.
+		var detail string
+		for field, dst := range map[string]*string{"message": &check.Message, "hint": &check.Hint, "detail": &detail} {
+			if value, present := raw[field]; present && json.Unmarshal(value, dst) != nil {
+				return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics returned an unsupported check schema")
 			}
 		}
-		if json.Unmarshal(check["status"], &status) != nil {
+		if json.Unmarshal(raw["status"], &check.Status) != nil {
 			return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics returned an unsupported check schema")
 		}
-		status = strings.ToLower(status)
-		if _, known := counts[status]; !known {
+		check.Status = strings.ToLower(check.Status)
+		if _, known := counts[check.Status]; !known {
 			return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics returned an unknown check status")
 		}
-		counts[status]++
-		if status == "fail" {
-			failure := DiagnosticFailure{Name: name}
-			// The optional presentation fields were validated above. Omitted or
-			// null strings remain empty; verbose detail stays in the full report.
-			_ = json.Unmarshal(check["message"], &failure.Message)
-			_ = json.Unmarshal(check["hint"], &failure.Hint)
-			failures = append(failures, failure)
-		}
+		counts[check.Status]++
 	}
 	var summary map[string]json.RawMessage
 	if json.Unmarshal(report["summary"], &summary) != nil {
@@ -78,5 +77,8 @@ func ParseDiagnostics(data []byte) (DiagnosticSummary, error) {
 			return DiagnosticSummary{}, fmt.Errorf("docker sandboxes diagnostics summary did not match its checks")
 		}
 	}
-	return DiagnosticSummary{Passed: counts["pass"], Warned: counts["warn"], Failed: counts["fail"], Skipped: counts["skip"], Failures: failures}, nil
+	return DiagnosticSummary{
+		Version: version, Checks: parsed,
+		Passed: counts["pass"], Warned: counts["warn"], Failed: counts["fail"], Skipped: counts["skip"],
+	}, nil
 }
