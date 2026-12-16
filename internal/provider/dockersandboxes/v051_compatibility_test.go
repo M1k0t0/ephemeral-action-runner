@@ -130,7 +130,7 @@ func TestCreatePinsPublishedShellKit(t *testing.T) {
 	}
 	inspection := strings.Replace(string(fixture), `"/var/lib/epar/staging/job-1"`, strconv.Quote(testWorkspace), 1)
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `[]`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: "sbx version v0.51.0 7d55286de0c775148b985ed349f760f1eba06203\n"}},
@@ -150,7 +150,7 @@ func TestCreatePinsPublishedShellKit(t *testing.T) {
 
 func TestCreateRejectsUnknownShellModeBeforeAllocation(t *testing.T) {
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `[]`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: "sbx version unknown"}},

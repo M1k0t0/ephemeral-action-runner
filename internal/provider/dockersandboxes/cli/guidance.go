@@ -22,7 +22,7 @@ func (e *DiagnosticError) Guidance() string {
 
 // Warnings provides brief setup advice without changing admission or replaying
 // long system administration commands from the diagnostic hints.
-func (report DiagnosticSummary) Warnings() []string {
+func (report DiagnosticReport) Warnings() []string {
 	var warnings []string
 	for _, check := range report.Checks {
 		if check.Status == "warn" {

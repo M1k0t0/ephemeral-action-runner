@@ -130,7 +130,7 @@ func RunPreflight(ctx context.Context, record Record, opts PreflightOptions) Pre
 		}
 	}
 	if opts.RunSBX == nil {
-		add("sbx command", "the Docker Sandboxes command runner is unavailable", "Install sbx on the native host, then run sbx diagnose --format json and review the hints for any failed checks.")
+		add("sbx command", "the Docker Sandboxes command runner is unavailable", "Install sbx on the native host, then run sbx diagnose --json and review the hints for any failed checks.")
 		return result
 	}
 
@@ -142,7 +142,7 @@ func RunPreflight(ctx context.Context, record Record, opts PreflightOptions) Pre
 	}
 
 	if _, failure := sandboxcli.EvaluateDiagnostics(sandboxcli.Diagnose(ctx, opts.RunSBX)); failure != nil {
-		resolution := "Run sbx diagnose --format json and review the hints for any failed checks, then rerun setup."
+		resolution := "Run sbx diagnose --json and review the hints for any failed checks, then rerun setup."
 		if guidance := failure.Guidance(); guidance != "" {
 			resolution = guidance + " " + resolution
 		}
@@ -225,7 +225,7 @@ func runSBXCommand(ctx context.Context, args []string) ([]byte, error) {
 		}
 	}
 	if args[0] == "diagnose" {
-		return stdout.data.Bytes(), sandboxcli.DiagnosticCommandError(err, stderr.data.String())
+		return stdout.data.Bytes(), err
 	}
 	if err != nil {
 		if text := strings.TrimSpace(stderr.data.String()); text != "" {

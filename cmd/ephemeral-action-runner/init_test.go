@@ -203,7 +203,7 @@ func TestInitCreatesDockerContainerConfigAfterUnavailableSandboxesDefault(t *tes
 	if !strings.Contains(out.String(), "4. Change runner image") {
 		t.Fatalf("review did not retain the simplified runner-image edit action:\n%s", out.String())
 	}
-	for _, want := range []string{"1. Docker Sandboxes — recommended (default)", "C. Show compatibility providers", "2. Docker Container — private daemon", "Docker Sandboxes — recommended is unavailable", "Docker Sandboxes unavailable in provider-neutral wizard test", "verify Docker with 'docker info'", "run 'sbx diagnose --format json'", "EPAR will not fall back to another provider"} {
+	for _, want := range []string{"1. Docker Sandboxes — recommended (default)", "C. Show compatibility providers", "2. Docker Container — private daemon", "Docker Sandboxes — recommended is unavailable", "Docker Sandboxes unavailable in provider-neutral wizard test", "verify Docker with 'docker info'", "run 'sbx diagnose --json'", "EPAR will not fall back to another provider"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("init output did not preserve the fixed provider order and unavailable-default remediation %q:\n%s", want, out.String())
 		}
@@ -1597,71 +1597,10 @@ func TestDockerSandboxesPrerequisitesExplainHowToInspectFailedDiagnosticHints(t 
 	if got.DockerSandboxesAvailable {
 		t.Fatal("Docker Sandboxes was available despite failed diagnostics")
 	}
-	for _, want := range []string{"1 failed check", "sbx diagnose --format json", "hints for each failed check"} {
+	for _, want := range []string{"1 failed check", "sbx diagnose --json", "hints for each failed check"} {
 		if !strings.Contains(got.DockerSandboxesStatus, want) {
 			t.Fatalf("Docker Sandboxes status omitted %q: %s", want, got.DockerSandboxesStatus)
 		}
-	}
-}
-
-func TestInitProviderRefreshAfterAuthenticationTimeout(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("uses a POSIX executable")
-	}
-	root := t.TempDir()
-	t.Setenv("EPAR_STATE_HOME", root)
-	t.Setenv(sandboxpromotion.DisableEnvironment, "")
-	t.Setenv("PATH", root)
-	calls := filepath.Join(root, "calls")
-	t.Setenv("EPAR_TEST_CALLS", calls)
-	const script = `#!/bin/sh
-echo "$*" >> "$EPAR_TEST_CALLS"
-case "$*" in
-  "daemon start --detach") exit 0 ;;
-  "diagnose --format json")
-    echo 'WARN: private sign-in warning' >&2
-    printf '%s' "$EPAR_TEST_REPORT"
-    exit "$EPAR_TEST_EXIT" ;;
-  *) exit 2 ;;
-esac
-`
-	if err := os.WriteFile(filepath.Join(root, "sbx"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	menu := &initProviderMenuState{}
-	prompt := func(state, exit, input string) string {
-		t.Helper()
-		data, err := os.ReadFile("../../internal/provider/dockersandboxes/cli/testdata/sbx-v0.56.0-" + state + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Setenv("EPAR_TEST_REPORT", string(data))
-		t.Setenv("EPAR_TEST_EXIT", exit)
-		var out bytes.Buffer
-		selected, _, refresh, err := promptInitProviderChoice(context.Background(), root, sandboxpromotion.LinuxAMD64, sandboxpromotion.Record{}, false, &out, bufio.NewReader(strings.NewReader(input)), true, menu)
-		if err != nil || (state == "timeout" && !refresh) || (state == "ready" && (refresh || selected != "docker-sandboxes")) {
-			t.Fatalf("selection = %q, refresh = %t, err = %v\n%s", selected, refresh, err, out.String())
-		}
-		return out.String()
-	}
-	failed := prompt("timeout", "1", "R\n")
-	for _, want := range []string{"UNAVAILABLE", "exit status 1", "authentication", "check timed out", "within 5s", "Docker's sign-in service", "Press R"} {
-		if !strings.Contains(failed, want) {
-			t.Errorf("timeout omitted %q:\n%s", want, failed)
-		}
-	}
-	ready := prompt("ready", "0", "\n")
-	for _, want := range []string{"1. Docker Sandboxes — recommended (default)", "16 pass, 2 warn, 0 fail, 3 skip", "root-user", "regular user", "zfs-offset-sync", "image builds"} {
-		if !strings.Contains(ready, want) {
-			t.Errorf("refresh omitted %q:\n%s", want, ready)
-		}
-	}
-	if strings.Contains(failed+ready, "private sign-in warning") || strings.Contains(failed, "sbx login") || strings.Contains(ready, "check timed out") {
-		t.Fatalf("unexpected or stale guidance:\n%s\n%s", failed, ready)
-	}
-	got, err := os.ReadFile(calls)
-	if err != nil || string(got) != strings.Repeat("daemon start --detach\ndiagnose --format json\n", 2) {
-		t.Fatalf("expected one check per menu request, got %q, %v", got, err)
 	}
 }
 

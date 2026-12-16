@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -127,7 +124,7 @@ func TestRunPreflightPassesEveryIndependentGateWithExactReadOnlyArgv(t *testing.
 	}
 	want := [][]string{
 		{"daemon", "status", "--json"},
-		{"diagnose", "--format", "json"},
+		{"diagnose", "--json"},
 		{"template", "ls", "--json"},
 		{"policy", "ls", "--include-inactive", "--json"},
 	}
@@ -198,14 +195,14 @@ func TestRunPreflightFailsClosedForEveryAdmissionGate(t *testing.T) {
 			name: "authentication",
 			gate: "daemon diagnostics",
 			edit: func(_ *Record, outputs map[string][]byte, _ *PreflightOptions) {
-				outputs["diagnose\x00--format\x00json"] = []byte(diagnosticsFixture("Authentication", "fail"))
+				outputs["diagnose\x00--json"] = []byte(diagnosticsFixture("Authentication", "fail"))
 			},
 		},
 		{
 			name: "diagnostics without a pass",
 			gate: "daemon diagnostics",
 			edit: func(_ *Record, outputs map[string][]byte, _ *PreflightOptions) {
-				outputs["diagnose\x00--format\x00json"] = []byte(`{"version":"1.0","checks":[{"name":"Optional integration","status":"skip","message":"","detail":"","hint":""}],"summary":{"pass":0,"warn":0,"fail":0,"skip":1}}`)
+				outputs["diagnose\x00--json"] = []byte(`{"version":"1.0","checks":[{"name":"Optional integration","status":"skip","message":"","detail":"","hint":""}],"summary":{"pass":0,"warn":0,"fail":0,"skip":1}}`)
 			},
 		},
 		{
@@ -264,7 +261,7 @@ func TestRunPreflightAcceptsDiagnosticWarningsAndSkips(t *testing.T) {
 	for _, status := range []string{"warn", "skip"} {
 		t.Run(status, func(t *testing.T) {
 			record, outputs := validPreflightFixture(t)
-			outputs["diagnose\x00--format\x00json"] = []byte(diagnosticsFixture("Storage directories", status))
+			outputs["diagnose\x00--json"] = []byte(diagnosticsFixture("Storage directories", status))
 			required, _ := requiredHostFreeBytes(record, 500<<30)
 			result := RunPreflight(context.Background(), record, PreflightOptions{
 				ProjectRoot:        t.TempDir(),
@@ -286,7 +283,7 @@ func TestRunPreflightAcceptsDiagnosticWarningsAndSkips(t *testing.T) {
 
 func TestRunPreflightAcceptsDiagnosticsWithoutPresentationText(t *testing.T) {
 	record, outputs := validPreflightFixture(t)
-	outputs["diagnose\x00--format\x00json"] = []byte(`{"version":"1.0","checks":[{"name":"daemon","status":"pass"},{"name":"update","status":"warn"}],"summary":{"pass":1,"warn":1,"fail":0,"skip":0}}`)
+	outputs["diagnose\x00--json"] = []byte(`{"version":"1.0","checks":[{"name":"daemon","status":"pass"},{"name":"update","status":"warn"}],"summary":{"pass":1,"warn":1,"fail":0,"skip":0}}`)
 	required, _ := requiredHostFreeBytes(record, 500<<30)
 	result := RunPreflight(context.Background(), record, PreflightOptions{
 		ProjectRoot:        t.TempDir(),
@@ -304,86 +301,9 @@ func TestRunPreflightAcceptsDiagnosticsWithoutPresentationText(t *testing.T) {
 	}
 }
 
-func TestRunPreflightPreservesFailedDiagnosticOutput(t *testing.T) {
-	data, err := os.ReadFile("../cli/testdata/sbx-v0.56.0-timeout.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	record, outputs := validPreflightFixture(t)
-	other := fixtureCommandRunner(outputs)
-	required, _ := requiredHostFreeBytes(record, 500<<30)
-	check := func(t *testing.T, diagnose func(context.Context, []string) ([]byte, error)) {
-		t.Helper()
-		result := RunPreflight(context.Background(), record, PreflightOptions{
-			ProjectRoot: t.TempDir(), StorageRoot: t.TempDir(), NativeController: true,
-			ControllerRevision: record.EPARRevision,
-			RunSBX: func(ctx context.Context, args []string) ([]byte, error) {
-				if args[0] == "diagnose" {
-					return diagnose(ctx, args)
-				}
-				return other(ctx, args)
-			},
-			HostSpace: func(string) (HostSpace, error) {
-				return HostSpace{AvailableBytes: required, TotalBytes: 500 << 30}, nil
-			},
-			CheckVirtualization: func() error { return nil },
-		})
-		if len(result.Failures) != 1 || result.Failures[0].Gate != "daemon diagnostics" {
-			t.Fatalf("preflight failures = %+v", result.Failures)
-		}
-		detail := result.Failures[0].Detail
-		if guidance := result.Failures[0].Resolution; !strings.Contains(guidance, "Docker's sign-in service") || strings.Contains(guidance, "sbx login") {
-			t.Errorf("unexpected authentication timeout guidance: %q", guidance)
-		}
-		for _, want := range []string{"exit status 1", "authentication", "check timed out", "within 5s"} {
-			if !strings.Contains(detail, want) {
-				t.Errorf("diagnostic detail %q missing %q", detail, want)
-			}
-		}
-		if strings.Contains(detail, "private") || strings.Contains(detail, "CLI binary") {
-			t.Errorf("unexpected output in diagnostic detail: %q", detail)
-		}
-	}
-	t.Run("injected", func(t *testing.T) {
-		check(t, func(context.Context, []string) ([]byte, error) { return data, errors.New("exit status 1") })
-	})
-	t.Run("subprocess", func(t *testing.T) {
-		if runtime.GOOS == "windows" {
-			t.Skip("uses a POSIX executable")
-		}
-		t.Setenv("EPAR_STATE_HOME", t.TempDir())
-		bin := t.TempDir()
-		t.Setenv("PATH", bin)
-		t.Setenv("EPAR_TEST_REPORT", string(data))
-		t.Setenv("EPAR_TEST_OVERFLOW", "")
-		t.Setenv("EPAR_TEST_WIDTH", fmt.Sprint(preflightOutputLimit+1))
-		const script = `#!/bin/sh
-[ "$*" = 'diagnose --format json' ] || exit 2
-echo 'WARN: private sign-in warning' >&2
-printf '%s' "$EPAR_TEST_REPORT"
-case "$EPAR_TEST_OVERFLOW" in
-  stdout) printf '%*s' "$EPAR_TEST_WIDTH" '' ;;
-  stderr) printf '%*s' "$EPAR_TEST_WIDTH" '' >&2 ;;
-esac
-exit 1
-`
-		if err := os.WriteFile(filepath.Join(bin, "sbx"), []byte(script), 0700); err != nil {
-			t.Fatal(err)
-		}
-		check(t, runSBXCommand)
-		for _, stream := range []string{"stdout", "stderr"} {
-			t.Setenv("EPAR_TEST_OVERFLOW", stream)
-			output, err := runSBXCommand(context.Background(), []string{"diagnose", "--format", "json"})
-			if len(output) != 0 || err == nil || !strings.Contains(err.Error(), "output limit") {
-				t.Errorf("overflow on %s returned %d bytes, error %.160v", stream, len(output), err)
-			}
-		}
-	})
-}
-
 func TestRunPreflightDiagnosticFailureExplainsHowToInspectHints(t *testing.T) {
 	record, outputs := validPreflightFixture(t)
-	outputs["diagnose\x00--format\x00json"] = []byte(diagnosticsFixture("Daemon", "fail"))
+	outputs["diagnose\x00--json"] = []byte(diagnosticsFixture("Daemon", "fail"))
 	required, _ := requiredHostFreeBytes(record, 500<<30)
 	result := RunPreflight(context.Background(), record, PreflightOptions{
 		ProjectRoot:        t.TempDir(),
@@ -397,7 +317,7 @@ func TestRunPreflightDiagnosticFailureExplainsHowToInspectHints(t *testing.T) {
 		CheckVirtualization: func() error { return nil },
 	})
 	for _, failure := range result.Failures {
-		if failure.Gate == "daemon diagnostics" && strings.Contains(failure.Resolution, "sbx diagnose --format json") && strings.Contains(failure.Resolution, "hints") {
+		if failure.Gate == "daemon diagnostics" && strings.Contains(failure.Resolution, "sbx diagnose --json") && strings.Contains(failure.Resolution, "hints") {
 			return
 		}
 	}
@@ -500,7 +420,7 @@ func validPreflightFixture(t *testing.T) (Record, map[string][]byte) {
 	}
 	outputs := map[string][]byte{
 		"daemon\x00status\x00--json":                   []byte(`{"status":"running","socket":"test","logs":"test"}`),
-		"diagnose\x00--format\x00json":                 []byte(diagnosticsFixture("", "")),
+		"diagnose\x00--json":                           []byte(diagnosticsFixture("", "")),
 		"template\x00ls\x00--json":                     []byte(`{"images":[{"id":"aaaaaaaaaaaa","repository":"docker.io/library/epar-template","tag":"promoted","flavor":"shell","created_at":"2026-07-23T00:00:00Z","size":1024}]}`),
 		"policy\x00ls\x00--include-inactive\x00--json": policyJSON,
 	}

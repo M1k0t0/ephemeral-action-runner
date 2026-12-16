@@ -12,18 +12,18 @@ import (
 // DiagnosticError keeps transport errors, schema errors and validated checks
 // distinct. Only a complete report can supply check details or guidance.
 type DiagnosticError struct {
-	Report     DiagnosticSummary
+	Report     DiagnosticReport
 	CommandErr error
 	ParseErr   error
 }
 
 // EvaluateDiagnostics also reads stdout on a nonzero exit. sbx can return a
 // complete report with exit status 1 when an individual check failed.
-func EvaluateDiagnostics(data []byte, commandErr error) (DiagnosticSummary, *DiagnosticError) {
+func EvaluateDiagnostics(data []byte, commandErr error) (DiagnosticReport, *DiagnosticError) {
 	if commandErr != nil && len(bytes.TrimSpace(data)) == 0 {
-		return DiagnosticSummary{}, &DiagnosticError{CommandErr: commandErr}
+		return DiagnosticReport{}, &DiagnosticError{CommandErr: commandErr}
 	}
-	report, parseErr := ParseDiagnostics(data)
+	report, parseErr := parseDiagnosticReport(data)
 	if commandErr == nil && parseErr == nil && report.Passed > 0 && report.Failed == 0 {
 		return report, nil
 	}
@@ -39,7 +39,7 @@ func (e *DiagnosticError) Error() string {
 	if e.CommandErr != nil {
 		// Joined errors can span several lines. Keep a single log event.
 		quoted := quoteField(e.CommandErr.Error())
-		parts = append(parts, quoted[1:len(quoted)-1])
+		parts = append(parts, "diagnose docker sandboxes failed: "+quoted[1:len(quoted)-1])
 	}
 	if e.ParseErr != nil {
 		parts = append(parts, e.ParseErr.Error())

@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/solutionforest/ephemeral-action-runner/internal/provider"
-	sandboxcli "github.com/solutionforest/ephemeral-action-runner/internal/provider/dockersandboxes/cli"
 	"github.com/solutionforest/ephemeral-action-runner/internal/provider/dockersandboxes/staging"
 )
 
@@ -739,7 +738,7 @@ func TestCreateUsesHealthyDiagnosticsAndExactArgv(t *testing.T) {
 		"shell", testWorkspace,
 	}
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -788,7 +787,7 @@ func TestCreateKnownSandboxContainerFailureAddsSSHDaemonRemediation(t *testing.T
 	const daemonFailure = "500 Internal Server Error: failed to run sandbox container"
 	cause := errors.New("exit status 1")
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -990,7 +989,7 @@ func TestCreateAdmissionClassificationUsesImmediateCreateStderrOnly(t *testing.T
 func TestCreateDoesNotClassifyWrappedSignatureWithoutCreateStderr(t *testing.T) {
 	const signature = "500 Internal Server Error: failed to run sandbox container"
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1018,7 +1017,7 @@ func TestCreateRemovesEmptyStagingAfterImmediateCreateFailure(t *testing.T) {
 	helper := filepath.Join(t.TempDir(), "sbx-test-helper")
 	script := fmt.Sprintf(`#!/bin/sh
 case "$1:$2" in
-diagnose:--format) printf '%%s' '%s' ;;
+diagnose:--json) printf '%%s' '%s' ;;
 template:ls) printf '%%s' '%s' ;;
 ls:--json) printf '%%s' '{"sandboxes":[]}' ;;
 version:) printf '%%s' '%s' ;;
@@ -1043,7 +1042,7 @@ esac
 func TestCreateUnrelatedFailureDoesNotAddSSHDaemonRemediation(t *testing.T) {
 	cause := errors.New("permission denied")
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1063,7 +1062,7 @@ func TestCreateUnrelatedFailureDoesNotAddSSHDaemonRemediation(t *testing.T) {
 
 func TestCreateBestEffortContinuesAfterQEMUFailureWithExactReceipt(t *testing.T) {
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1131,7 +1130,7 @@ func TestCreateArchitectureProviderDeadlineIsAdmissionFailureWithExactReceipt(t 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			steps := []commandStep{
-				{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+				{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 				{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 				{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 				{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1164,7 +1163,7 @@ func TestCreateCallerCancellationDuringArchitectureAdmissionIsNotRecoveryAuthori
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1202,7 +1201,7 @@ func TestCreateCallerCancellationDuringArchitectureAdmissionIsNotRecoveryAuthori
 func TestCreateArchitectureNonDeadlinePreservesOrdinaryFailure(t *testing.T) {
 	cause := errors.New("native architecture helper rejected the request")
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1501,7 +1500,7 @@ func TestQEMUBinfmtEnablerFailsClosedOnUnsupportedEvidence(t *testing.T) {
 
 func TestCreateReturnsExactReceiptWhenPostCreateVerificationFails(t *testing.T) {
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1530,7 +1529,7 @@ func TestCreateReturnsExactReceiptWhenPostCreateVerificationFails(t *testing.T) 
 
 func TestCreateReturnsExactReceiptWhenArchitectureEmulationSetupFails(t *testing.T) {
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1576,7 +1575,7 @@ func TestSplitTemplateReferenceCanonicalizesDockerHubNames(t *testing.T) {
 func TestCreateFailsClosedOnCachedTemplateIdentityMismatch(t *testing.T) {
 	mismatch := strings.Replace(templateListJSON, "39cf20eca861", "aaaaaaaaaaaa", 1)
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: mismatch}},
 	)
 	if _, err := p.Create(context.Background(), validCreateRequest()); err == nil || !strings.Contains(err.Error(), "does not match") {
@@ -1587,7 +1586,7 @@ func TestCreateFailsClosedOnCachedTemplateIdentityMismatch(t *testing.T) {
 
 func TestCreateSucceedsWithImportedTemplateAndNoDockerStagingImage(t *testing.T) {
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1606,7 +1605,7 @@ func TestCreateSucceedsWithImportedTemplateAndNoDockerStagingImage(t *testing.T)
 func TestCreateFencesWorkspaceFreeReadback(t *testing.T) {
 	workspaceFree := strings.Replace(readyListJSON, `,"workspaces":[`+strconv.Quote(testWorkspace)+`]`, "", 1)
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: templateListJSON}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `[]`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1627,7 +1626,7 @@ func TestCreateUsesActiveProviderAssignedOpaqueCacheID(t *testing.T) {
 	opaqueTemplateList := strings.Replace(templateListJSON, "39cf20eca861", "ec2006fea720", 1)
 	opaqueInspection := strings.Replace(inspectionJSON, testDigest, "sha256:ec2006fea720"+strings.Repeat("9", 52), 1)
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 		commandStep{args: []string{"template", "ls", "--json"}, result: provider.ExecResult{Stdout: opaqueTemplateList}},
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: `{"sandboxes":[]}`}},
 		commandStep{args: []string{"version"}, result: provider.ExecResult{Stdout: legacyVersionOutput}},
@@ -1744,7 +1743,7 @@ func TestInstanceAdmissionRechecksConfiguredArchitectureCapability(t *testing.T)
 }
 
 func TestAdmissionTimeoutIsRecoveryAuthorizingForLiveCaller(t *testing.T) {
-	p, done := scriptedProvider(t, commandStep{args: []string{"diagnose", "--format", "json"}, err: context.DeadlineExceeded})
+	p, done := scriptedProvider(t, commandStep{args: []string{"diagnose", "--json"}, err: context.DeadlineExceeded})
 	err := p.VerifyAdmission(context.Background())
 	if err == nil || !errors.Is(err, provider.ErrControlPlaneAdmissionFailure) || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("VerifyAdmission() error = %v, want live provider timeout admission failure", err)
@@ -1836,13 +1835,13 @@ func TestTemplateInventorySchemaFailsClosed(t *testing.T) {
 	}
 }
 
-func TestHostReadinessSupportsLegacyDiagnosticFlag(t *testing.T) {
+func TestHostReadinessDoesNotRetryUnsupportedDiagnosticFlag(t *testing.T) {
+	exitErr := errors.New("exit status 1")
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stderr: "Error: unknown flag: --format"}, err: errors.New("exit status 1")},
-		commandStep{args: []string{"diagnose", "--output", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stderr: "Error: unknown flag: --json"}, err: exitErr},
 	)
-	if readiness, err := p.VerifyHostReadiness(context.Background()); err != nil || readiness.ChecksPassed != 1 {
-		t.Fatalf("legacy readiness = %v, %v", readiness, err)
+	if _, err := p.VerifyHostReadiness(context.Background()); !errors.Is(err, exitErr) {
+		t.Fatalf("unsupported diagnostic flag lost the command error: %v", err)
 	}
 	done()
 }
@@ -1916,10 +1915,10 @@ func TestReadGlobalNetworkPolicyFailsClosedOnMalformedJSON(t *testing.T) {
 
 func TestDiagnosticsGateFailsClosedBeforeMutation(t *testing.T) {
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"fail","message":"unhealthy","detail":"","hint":"restart the daemon"}],"summary":{"pass":0,"warn":0,"fail":1,"skip":0}}`}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"fail","message":"unhealthy","detail":"","hint":"restart the daemon"}],"summary":{"pass":0,"warn":0,"fail":1,"skip":0}}`}},
 	)
 	_, err := p.Create(context.Background(), validCreateRequest())
-	if err == nil || !strings.Contains(err.Error(), "1 failed check") || !strings.Contains(err.Error(), "sbx diagnose --format json") || !strings.Contains(err.Error(), `hint: "restart the daemon"`) {
+	if err == nil || !strings.Contains(err.Error(), "1 failed check") || !strings.Contains(err.Error(), "sbx diagnose --json") || !strings.Contains(err.Error(), `hint: "restart the daemon"`) {
 		t.Fatalf("err = %v", err)
 	}
 	done()
@@ -1927,7 +1926,7 @@ func TestDiagnosticsGateFailsClosedBeforeMutation(t *testing.T) {
 
 func TestAdmissionUsesDiagnosticsWithoutReadingGlobalSecrets(t *testing.T) {
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
 	)
 	if err := p.VerifyAdmission(context.Background()); err != nil {
 		t.Fatal(err)
@@ -1937,30 +1936,14 @@ func TestAdmissionUsesDiagnosticsWithoutReadingGlobalSecrets(t *testing.T) {
 
 func TestAdmissionRechecksDiagnostics(t *testing.T) {
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"fail","message":"unhealthy","detail":"","hint":"restart the daemon"}],"summary":{"pass":0,"warn":0,"fail":1,"skip":0}}`}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: healthyDiagnoseJSON}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"fail","message":"unhealthy","detail":"","hint":"restart the daemon"}],"summary":{"pass":0,"warn":0,"fail":1,"skip":0}}`}},
 	)
 	if err := p.VerifyAdmission(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.VerifyAdmission(context.Background()); err == nil || !strings.Contains(err.Error(), "1 failed check") || !strings.Contains(err.Error(), "sbx diagnose --format json") || !strings.Contains(err.Error(), `hint: "restart the daemon"`) {
+	if err := p.VerifyAdmission(context.Background()); err == nil || !strings.Contains(err.Error(), "1 failed check") || !strings.Contains(err.Error(), "sbx diagnose --json") || !strings.Contains(err.Error(), `hint: "restart the daemon"`) {
 		t.Fatalf("failed diagnostics were accepted: %v", err)
-	}
-	done()
-}
-
-func TestAdmissionAuthenticationTimeoutDoesNotAuthorizeDaemonRecovery(t *testing.T) {
-	data, err := os.ReadFile("cli/testdata/sbx-v0.56.0-timeout.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, done := scriptedProvider(t, commandStep{
-		args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: string(data)}, err: errors.New("exit status 1"),
-	})
-	err = p.VerifyAdmission(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "check timed out") || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, provider.ErrControlPlaneAdmissionFailure) || errors.Is(err, provider.ErrControlPlaneFailure) {
-		t.Fatalf("unexpected authentication timeout classification: %v", err)
 	}
 	done()
 }
@@ -2874,7 +2857,7 @@ func TestDiagnosticsUsesBoundedMachineReadableCommands(t *testing.T) {
 	p, done := scriptedProvider(t,
 		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: readyListJSON}},
 		commandStep{args: []string{"daemon", "status", "--json"}, result: provider.ExecResult{Stdout: `{"status":"running","socket":"\\\\.\\pipe\\docker_kaname_sandboxd","logs":"C:\\logs\\daemon.log"}`}},
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"pass","message":"ok","detail":"","hint":""},{"name":"optional update","status":"warn","message":"available","detail":"","hint":""},{"name":"optional integration","status":"skip","message":"not configured","detail":"","hint":""}],"summary":{"pass":1,"warn":1,"fail":0,"skip":1}}`}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"pass","message":"ok","detail":"","hint":""},{"name":"optional update","status":"warn","message":"available","detail":"","hint":""},{"name":"optional integration","status":"skip","message":"not configured","detail":"","hint":""}],"summary":{"pass":1,"warn":1,"fail":0,"skip":1}}`}},
 	)
 	diagnostics, err := p.Diagnostics(context.Background(), testInstance)
 	if err != nil || !diagnostics.Healthy || diagnostics.ChecksPassed != 1 || diagnostics.ChecksWarned != 1 || diagnostics.ChecksSkipped != 1 {
@@ -2883,51 +2866,9 @@ func TestDiagnosticsUsesBoundedMachineReadableCommands(t *testing.T) {
 	done()
 }
 
-func TestDiagnosticsPreservesFailedChecksOnZeroExit(t *testing.T) {
-	data, err := os.ReadFile("cli/testdata/sbx-v0.56.0-timeout.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, done := scriptedProvider(t,
-		commandStep{args: []string{"ls", "--json"}, result: provider.ExecResult{Stdout: readyListJSON}},
-		commandStep{args: []string{"daemon", "status", "--json"}, result: provider.ExecResult{Stdout: `{"status":"running"}`}},
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: string(data)}},
-	)
-	got, err := p.Diagnostics(context.Background(), testInstance)
-	if err != nil || got.Healthy || got.ChecksPassed != 15 || got.ChecksWarned != 2 || got.ChecksFailed != 1 || got.ChecksSkipped != 3 {
-		t.Fatalf("diagnostics = %+v, %v", got, err)
-	}
-	done()
-}
-
-func TestVerifyHostReadinessV11(t *testing.T) {
-	read := func(state string) string {
-		t.Helper()
-		data, err := os.ReadFile("cli/testdata/sbx-v0.56.0-" + state + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(data)
-	}
-	exitErr := errors.New("exit status 1")
-	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: read("timeout")}, err: exitErr},
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: read("ready")}},
-	)
-	_, err := p.VerifyHostReadiness(context.Background())
-	if !errors.Is(err, exitErr) || !strings.Contains(err.Error(), "authentication") || !strings.Contains(err.Error(), "check timed out") || !strings.Contains(err.Error(), "This check did not complete within 5s") {
-		t.Errorf("missing authentication timeout or original error: %v", err)
-	}
-	ready, err := p.VerifyHostReadiness(context.Background())
-	if err != nil || ready.ChecksPassed != 16 || ready.ChecksWarned != 2 || ready.ChecksFailed != 0 || ready.ChecksSkipped != 3 {
-		t.Errorf("readiness after authentication = %+v, %v", ready, err)
-	}
-	done()
-}
-
 func TestVerifyHostReadinessAcceptsWarningsWithPassingChecksAndNoFailures(t *testing.T) {
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"pass","message":"healthy","detail":"","hint":""},{"name":"optional update","status":"warn","message":"available","detail":"","hint":""}],"summary":{"pass":1,"warn":1,"fail":0,"skip":0}}`}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"pass","message":"healthy","detail":"","hint":""},{"name":"optional update","status":"warn","message":"available","detail":"","hint":""}],"summary":{"pass":1,"warn":1,"fail":0,"skip":0}}`}},
 	)
 	readiness, err := p.VerifyHostReadiness(context.Background())
 	if err != nil {
@@ -2941,7 +2882,7 @@ func TestVerifyHostReadinessAcceptsWarningsWithPassingChecksAndNoFailures(t *tes
 
 func TestVerifyHostReadinessAcceptsDiagnosticsWithoutPresentationText(t *testing.T) {
 	p, done := scriptedProvider(t,
-		commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"pass"},{"name":"update","status":"warn"}],"summary":{"pass":1,"warn":1,"fail":0,"skip":0}}`}},
+		commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: `{"version":"1.0","checks":[{"name":"daemon","status":"pass"},{"name":"update","status":"warn"}],"summary":{"pass":1,"warn":1,"fail":0,"skip":0}}`}},
 	)
 	readiness, err := p.VerifyHostReadiness(context.Background())
 	if err != nil || readiness.ChecksPassed != 1 || readiness.ChecksWarned != 1 {
@@ -2970,9 +2911,9 @@ func TestVerifyHostReadinessRejectsFailedOrEmptyDiagnostics(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			p, done := scriptedProvider(t,
-				commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: test.fixture}},
+				commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: test.fixture}},
 			)
-			if _, err := p.VerifyHostReadiness(context.Background()); err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), "sbx diagnose --format json") {
+			if _, err := p.VerifyHostReadiness(context.Background()); err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), "sbx diagnose --json") {
 				t.Fatalf("VerifyHostReadiness() error = %v, want %q and diagnostic command", err, test.want)
 			}
 			done()
@@ -2993,7 +2934,7 @@ func TestVerifyHostReadinessReportsFailedChecksEvenWhenCommandFails(t *testing.T
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			p, done := scriptedProvider(t, commandStep{
-				args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: fixture}, err: test.err,
+				args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: fixture}, err: test.err,
 			})
 			_, err := p.VerifyHostReadiness(context.Background())
 			if err == nil {
@@ -3002,7 +2943,7 @@ func TestVerifyHostReadinessReportsFailedChecksEvenWhenCommandFails(t *testing.T
 			if test.err != nil && !errors.Is(err, test.err) {
 				t.Fatalf("original command error lost: %v", err)
 			}
-			for _, want := range []string{"2 failed check(s)", `"Authentication": "not signed in" (hint: "Run: sbx login")`, `"Disk space": "insufficient space"`, "sbx diagnose --format json"} {
+			for _, want := range []string{"2 failed check(s)", `"Authentication": "not signed in" (hint: "Run: sbx login")`, `"Disk space": "insufficient space"`, "sbx diagnose --json"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("diagnostic error = %v, missing %q", err, want)
 				}
@@ -3026,7 +2967,7 @@ func TestVerifyHostReadinessKeepsCommandFailureWithoutValidatedFailedChecks(t *t
 		`{"version":"1.0","checks":[{"name":"Authentication","status":"pass"}],"summary":{"pass":1,"warn":0,"fail":0,"skip":0}}`,
 	} {
 		p, done := scriptedProvider(t, commandStep{
-			args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: fixture}, err: commandErr,
+			args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: fixture}, err: commandErr,
 		})
 		_, err := p.VerifyHostReadiness(context.Background())
 		if !errors.Is(err, commandErr) {
@@ -3042,7 +2983,7 @@ func TestVerifyHostReadinessKeepsCommandFailureWithoutValidatedFailedChecks(t *t
 func TestVerifyHostReadinessQuotesAndRedactsFailedCheckText(t *testing.T) {
 	fixture := `{"version":"1.0","checks":[{"name":"Authentication\u001b[31m","status":"fail","message":"API_TOKEN\u003dhidden-value unavailable\nnext line","hint":"Run: sbx login\r\nthen retry"}],"summary":{"pass":0,"warn":0,"fail":1,"skip":0}}`
 	p, done := scriptedProvider(t, commandStep{
-		args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: fixture}, err: errors.New("exit status 1"),
+		args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: fixture}, err: errors.New("exit status 1"),
 	})
 	_, err := p.VerifyHostReadiness(context.Background())
 	if err == nil {
@@ -3057,58 +2998,6 @@ func TestVerifyHostReadinessQuotesAndRedactsFailedCheckText(t *testing.T) {
 	done()
 }
 
-func TestVerifyHostReadinessSanitizesDecodedFields(t *testing.T) {
-	const report = `{"version":"1.1","checks":[{"id":"future\n\u001b","name":"New check","status":"fail","message":"API_TOKEN=private","detail":"private logs","hint":"try again\r\nPASSWORD\u003dprivate"}],"summary":{"pass":0,"warn":0,"fail":1,"skip":0}}`
-	p, done := scriptedProvider(t, commandStep{
-		args:   []string{"diagnose", "--format", "json"},
-		result: provider.ExecResult{Stdout: report, Stderr: "WARN: private text"},
-		err:    errors.New("exit status 1"),
-	})
-	_, err := p.VerifyHostReadiness(context.Background())
-	if err == nil || strings.ContainsAny(err.Error(), "\r\n\x1b") || strings.Contains(err.Error(), "private") ||
-		!strings.Contains(err.Error(), `id="future\n\x1b"`) || strings.Count(err.Error(), "[REDACTED]") != 2 {
-		t.Fatalf("unsafe or incomplete check text: %v", err)
-	}
-	done()
-}
-
-func TestVerifyHostReadinessRejectsTruncatedDiagnostics(t *testing.T) {
-	const report = `{"version":"1.1","checks":[{"id":"daemon","name":"Daemon","status":"fail","hint":"untrusted hint"}],"summary":{"pass":0,"warn":0,"fail":1,"skip":0}}`
-	// The captured prefix alone would parse as a complete failure report.
-	for _, result := range []provider.ExecResult{
-		{Stdout: report + strings.Repeat(" ", diagnosticOutputLimit-len(report)) + "x"},
-		{Stdout: report, Stderr: strings.Repeat("x", diagnosticOutputLimit+1)},
-	} {
-		p, done := scriptedProvider(t, commandStep{args: []string{"diagnose", "--format", "json"}, result: result})
-		_, err := p.VerifyHostReadiness(context.Background())
-		if err == nil || !strings.Contains(err.Error(), "output limit") || strings.Contains(err.Error(), "untrusted hint") {
-			t.Fatalf("expected only the output limit error, got %.200v", err)
-		}
-		done()
-	}
-}
-
-func TestVerifyHostReadinessPreservesCommandAndSchemaErrors(t *testing.T) {
-	exit := &exec.ExitError{}
-	p, done := scriptedProvider(t, commandStep{
-		args:   []string{"diagnose", "--format", "json"},
-		result: provider.ExecResult{Stdout: `{"version":"2.0","checks":[{"hint":"untrusted hint"}]}`, Stderr: "private warning"},
-		err:    errors.Join(exit, context.Canceled),
-	})
-	_, err := p.VerifyHostReadiness(context.Background())
-	var diagnostic *sandboxcli.DiagnosticError
-	var gotExit *exec.ExitError
-	if !errors.As(err, &diagnostic) || diagnostic.ParseErr == nil || !errors.Is(err, diagnostic.ParseErr) ||
-		!errors.As(err, &gotExit) || gotExit != exit || !errors.Is(err, context.Canceled) {
-		t.Fatalf("missing diagnostic, parse or command error: %v", err)
-	}
-	if !strings.Contains(err.Error(), "1.0 and 1.1") || strings.ContainsAny(err.Error(), "\r\n") ||
-		strings.Contains(err.Error(), "untrusted hint") || strings.Contains(err.Error(), "private warning") {
-		t.Fatalf("unsafe or incomplete error: %q", err)
-	}
-	done()
-}
-
 func TestVerifyHostReadinessRejectsCommandAndSchemaFailures(t *testing.T) {
 	tests := []struct {
 		name string
@@ -3117,19 +3006,19 @@ func TestVerifyHostReadinessRejectsCommandAndSchemaFailures(t *testing.T) {
 	}{
 		{
 			name: "command failure",
-			step: commandStep{args: []string{"diagnose", "--format", "json"}, err: errors.New("diagnose unavailable")},
+			step: commandStep{args: []string{"diagnose", "--json"}, err: errors.New("diagnose unavailable")},
 			want: "diagnose unavailable",
 		},
 		{
 			name: "malformed json",
-			step: commandStep{args: []string{"diagnose", "--format", "json"}, result: provider.ExecResult{Stdout: `{"summary":`}},
+			step: commandStep{args: []string{"diagnose", "--json"}, result: provider.ExecResult{Stdout: `{"summary":`}},
 			want: "unsupported json schema",
 		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			p, done := scriptedProvider(t, test.step)
-			if _, err := p.VerifyHostReadiness(context.Background()); err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), "sbx diagnose --format json") {
+			if _, err := p.VerifyHostReadiness(context.Background()); err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), "sbx diagnose --json") {
 				t.Fatalf("VerifyHostReadiness() error = %v, want %q and diagnostic command", err, test.want)
 			}
 			done()

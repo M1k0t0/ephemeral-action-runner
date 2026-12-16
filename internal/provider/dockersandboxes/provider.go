@@ -147,7 +147,7 @@ type CachedTemplate struct {
 }
 
 // HostReadiness is the validated machine-readable summary returned by
-// `sbx diagnose --format json`.
+// `sbx diagnose --json`.
 type HostReadiness struct {
 	ChecksPassed  int
 	ChecksWarned  int
@@ -449,7 +449,7 @@ func waitForContext(ctx context.Context, duration time.Duration) error {
 func (p *Provider) VerifyHostReadiness(ctx context.Context) (HostReadiness, error) {
 	readiness, failure := p.readHostReadiness(ctx)
 	if failure != nil {
-		return HostReadiness{}, fmt.Errorf("%w; run 'sbx diagnose --format json' and review its output", failure)
+		return HostReadiness{}, fmt.Errorf("%w; run 'sbx diagnose --json' and review its output", failure)
 	}
 	return HostReadiness{
 		ChecksPassed: readiness.Passed, ChecksWarned: readiness.Warned,
@@ -1525,7 +1525,7 @@ func (p *Provider) Diagnostics(ctx context.Context, instance provider.Instance) 
 	}, nil
 }
 
-func (p *Provider) readHostReadiness(ctx context.Context) (sandboxcli.DiagnosticSummary, *sandboxcli.DiagnosticError) {
+func (p *Provider) readHostReadiness(ctx context.Context) (sandboxcli.DiagnosticReport, *sandboxcli.DiagnosticError) {
 	output, commandErr := sandboxcli.Diagnose(ctx, func(ctx context.Context, args []string) ([]byte, error) {
 		result, err := p.run(ctx, commandRequest{
 			args:        args,
@@ -1882,11 +1882,11 @@ func (p *Provider) run(ctx context.Context, request commandRequest) (provider.Ex
 	}
 	if request.args[0] == "diagnose" {
 		// Only the diagnostic parser consumes this JSON. Redact individual
-		// fields after decoding, and never trust a truncated report or flag.
+		// fields after decoding, and never trust a truncated report.
 		if overflow || errors.Is(runErr, errCommandOutputLimit) {
 			result = provider.ExecResult{}
 		}
-		return provider.ExecResult{Stdout: result.Stdout}, sandboxcli.DiagnosticCommandError(errors.Join(runErr, flush()), result.Stderr)
+		return provider.ExecResult{Stdout: result.Stdout}, errors.Join(runErr, flush())
 	}
 	result, finishErr := provider.FinishSensitiveExecution(result, runErr, flush(), request.sensitiveValues)
 	if finishErr != nil {
