@@ -141,21 +141,8 @@ func RunPreflight(ctx context.Context, record Record, opts PreflightOptions) Pre
 		add("daemon health", err.Error(), "Start or repair the Docker Sandboxes daemon, confirm sbx daemon status --json reports running, then rerun setup.")
 	}
 
-	diagnoseOutput, diagnoseErr := sandboxcli.Diagnose(ctx, opts.RunSBX)
-	if diagnoseErr != nil {
-		add("daemon diagnostics", diagnoseErr.Error(), "Run sbx diagnose --format json and review the hints for any failed checks, then rerun setup.")
-	} else {
-		report, err := sandboxcli.ParseDiagnostics(diagnoseOutput)
-		if err != nil {
-			add("daemon diagnostics", err.Error(), "Run sbx diagnose --format json and review the hints for any failed checks, then rerun setup.")
-		} else {
-			passed, failed := report.Passed, report.Failed
-			if failed != 0 {
-				add("daemon diagnostics", fmt.Sprintf("diagnostics reported %d failed check(s)", failed), "Run sbx diagnose --format json and review the hints for each failed check, then rerun setup.")
-			} else if passed == 0 {
-				add("daemon diagnostics", "diagnostics reported no passing checks", "Run sbx diagnose --format json and review its check details, then rerun setup.")
-			}
-		}
+	if _, failure := sandboxcli.EvaluateDiagnostics(sandboxcli.Diagnose(ctx, opts.RunSBX)); failure != nil {
+		add("daemon diagnostics", failure.Error(), "Run sbx diagnose --format json and review the hints for any failed checks, then rerun setup.")
 	}
 
 	templateOutput, templateErr := opts.RunSBX(ctx, []string{"template", "ls", "--json"})
@@ -229,14 +216,20 @@ func runSBXCommand(ctx context.Context, args []string) ([]byte, error) {
 	}
 	if stdout.overflow || stderr.overflow {
 		err = errors.Join(err, errors.New("sbx preflight output limit exceeded"))
+		if args[0] == "diagnose" {
+			return nil, err
+		}
+	}
+	if args[0] == "diagnose" {
+		return stdout.data.Bytes(), sandboxcli.DiagnosticCommandError(err, stderr.data.String())
 	}
 	if err != nil {
-		if text := strings.TrimSpace(stderr.String()); text != "" {
+		if text := strings.TrimSpace(stderr.data.String()); text != "" {
 			return nil, fmt.Errorf("sbx %s failed: %w: %s", args[0], err, text)
 		}
 		return nil, fmt.Errorf("sbx %s failed: %w", args[0], err)
 	}
-	return append([]byte(nil), stdout.Bytes()...), nil
+	return append([]byte(nil), stdout.data.Bytes()...), nil
 }
 
 func sandboxCommandEnvironment() []string {
@@ -253,23 +246,24 @@ func sandboxCommandEnvironment() []string {
 }
 
 type preflightBuffer struct {
-	bytes.Buffer
+	// Embedding bytes.Buffer would let io.Copy bypass Write via ReadFrom.
+	data     bytes.Buffer
 	limit    int
 	overflow bool
 }
 
 func (buffer *preflightBuffer) Write(data []byte) (int, error) {
-	remaining := buffer.limit - buffer.Len()
+	remaining := buffer.limit - buffer.data.Len()
 	if remaining <= 0 {
 		buffer.overflow = true
 		return len(data), nil
 	}
 	if len(data) > remaining {
-		_, _ = buffer.Buffer.Write(data[:remaining])
+		_, _ = buffer.data.Write(data[:remaining])
 		buffer.overflow = true
 		return len(data), nil
 	}
-	return buffer.Buffer.Write(data)
+	return buffer.data.Write(data)
 }
 
 func decodeStrictJSON(data []byte, value any) error {

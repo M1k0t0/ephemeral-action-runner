@@ -44,6 +44,8 @@ const sandboxContainerFailureSignature = "failed to run sandbox container"
 // credentials, mounts, or extra capabilities. Unknown revisions fail closed.
 const verifiedShellKit = "docker.io/sbx/shell@sha256:32c458ddd69a0a6ad67c9f08d436d9814f3a8cb374b84c2a6acf4aa4f1630688"
 
+var errCommandOutputLimit = errors.New("output limit exceeded")
+
 var assembledShellTemplatePattern = regexp.MustCompile(`^(docker\.io/library/)?sandbox-kit-assembled:[a-f0-9]{16}$`)
 var sbxClientVersionPattern = regexp.MustCompile(`^(?:sbx version:?|Client Version:) +(v?[0-9]+\.[0-9]+\.[0-9]+[^[:space:]]*)(?: +[a-f0-9]{7,64})?$`)
 
@@ -444,15 +446,9 @@ func waitForContext(ctx context.Context, duration time.Duration) error {
 // to contain at least one passing check and no failed checks. Warnings and
 // skipped checks do not make an otherwise healthy installation unavailable.
 func (p *Provider) VerifyHostReadiness(ctx context.Context) (HostReadiness, error) {
-	readiness, err := p.readHostReadiness(ctx)
-	if err != nil {
-		return HostReadiness{}, fmt.Errorf("%w; run 'sbx diagnose --format json' and review its output", err)
-	}
-	if readiness.Failed != 0 {
-		return HostReadiness{}, fmt.Errorf("%s; run 'sbx diagnose --format json' for the full report", diagnosticFailureSummary(readiness))
-	}
-	if readiness.Passed == 0 {
-		return HostReadiness{}, fmt.Errorf("docker sandboxes diagnostics reported no passing checks; run 'sbx diagnose --format json' and review its check details")
+	readiness, failure := p.readHostReadiness(ctx)
+	if failure != nil {
+		return HostReadiness{}, fmt.Errorf("%w; run 'sbx diagnose --format json' and review its output", failure)
 	}
 	return HostReadiness{
 		ChecksPassed: readiness.Passed, ChecksWarned: readiness.Warned,
@@ -1512,12 +1508,13 @@ func (p *Provider) Diagnostics(ctx context.Context, instance provider.Instance) 
 	if err != nil {
 		return provider.Diagnostics{}, err
 	}
-	readiness, err := p.readHostReadiness(ctx)
-	if err != nil {
-		return provider.Diagnostics{}, err
+	readiness, failure := p.readHostReadiness(ctx)
+	// A valid zero-exit report still provides counts for an unhealthy instance.
+	if failure != nil && (failure.CommandErr != nil || failure.ParseErr != nil) {
+		return provider.Diagnostics{}, failure
 	}
 	return provider.Diagnostics{
-		Healthy:       daemonHealthy && readiness.Passed > 0 && readiness.Failed == 0,
+		Healthy:       daemonHealthy && failure == nil,
 		DaemonState:   daemonState,
 		ChecksPassed:  readiness.Passed,
 		ChecksWarned:  readiness.Warned,
@@ -1526,7 +1523,7 @@ func (p *Provider) Diagnostics(ctx context.Context, instance provider.Instance) 
 	}, nil
 }
 
-func (p *Provider) readHostReadiness(ctx context.Context) (sandboxcli.DiagnosticSummary, error) {
+func (p *Provider) readHostReadiness(ctx context.Context) (sandboxcli.DiagnosticSummary, *sandboxcli.DiagnosticError) {
 	output, commandErr := sandboxcli.Diagnose(ctx, func(ctx context.Context, args []string) ([]byte, error) {
 		result, err := p.run(ctx, commandRequest{
 			args:        args,
@@ -1536,40 +1533,7 @@ func (p *Provider) readHostReadiness(ctx context.Context) (sandboxcli.Diagnostic
 		})
 		return []byte(result.Stdout), err
 	})
-	report, parseErr := sandboxcli.ParseDiagnostics(output)
-	if commandErr != nil {
-		// sbx exits nonzero when a check fails, while still returning its JSON
-		// report. Surface validated failures without losing the command error
-		// (including cancellation/deadline identity) or accepting partial JSON.
-		if parseErr == nil && report.Failed > 0 {
-			return sandboxcli.DiagnosticSummary{}, fmt.Errorf("%w; %s", commandErr, diagnosticFailureSummary(report))
-		}
-		return sandboxcli.DiagnosticSummary{}, commandErr
-	}
-	return report, parseErr
-}
-
-func diagnosticFailureSummary(report sandboxcli.DiagnosticSummary) string {
-	failures := make([]string, 0, report.Failed)
-	for _, failure := range report.Checks {
-		if failure.Status != "fail" {
-			continue
-		}
-		// Quote each field to keep multiline/control characters inside one log
-		// event, and redact decoded text as well as the command's raw output.
-		detail := fmt.Sprintf("%q", provider.RedactText(failure.Name))
-		if failure.ID != "" {
-			detail += fmt.Sprintf(" [id=%q]", provider.RedactText(failure.ID))
-		}
-		if failure.Message != "" {
-			detail += fmt.Sprintf(": %q", provider.RedactText(failure.Message))
-		}
-		if failure.Hint != "" {
-			detail += fmt.Sprintf(" (hint: %q)", provider.RedactText(failure.Hint))
-		}
-		failures = append(failures, detail)
-	}
-	return fmt.Sprintf("docker sandboxes diagnostics reported %d failed check(s): %s", report.Failed, strings.Join(failures, "; "))
+	return sandboxcli.EvaluateDiagnostics(output, commandErr)
 }
 
 func (p *Provider) Stop(ctx context.Context, instance provider.Instance) error {
@@ -1905,13 +1869,22 @@ func (p *Provider) run(ctx context.Context, request commandRequest) (provider.Ex
 	} else {
 		result, runErr = p.runRaw(operationCtx, request)
 	}
-	if len(result.Stdout) > request.outputLimit || len(result.Stderr) > request.outputLimit {
+	overflow := len(result.Stdout) > request.outputLimit || len(result.Stderr) > request.outputLimit
+	if overflow {
 		runErr = errors.Join(runErr, fmt.Errorf("%s exceeded the output limit", request.operation))
 		result.Stdout = truncate(result.Stdout, request.outputLimit)
 		result.Stderr = truncate(result.Stderr, request.outputLimit)
 	}
 	if ctxErr := operationCtx.Err(); ctxErr != nil && !errors.Is(runErr, ctxErr) {
 		runErr = errors.Join(ctxErr, runErr)
+	}
+	if request.args[0] == "diagnose" {
+		// Only the diagnostic parser consumes this JSON. Redact individual
+		// fields after decoding, and never trust a truncated report or flag.
+		if overflow || errors.Is(runErr, errCommandOutputLimit) {
+			result = provider.ExecResult{}
+		}
+		return provider.ExecResult{Stdout: result.Stdout}, sandboxcli.DiagnosticCommandError(errors.Join(runErr, flush()), result.Stderr)
 	}
 	result, finishErr := provider.FinishSensitiveExecution(result, runErr, flush(), request.sensitiveValues)
 	if finishErr != nil {
@@ -2121,7 +2094,7 @@ func (p *Provider) runRaw(ctx context.Context, request commandRequest) (provider
 	}
 	result := provider.ExecResult{Stdout: stdout.String(), Stderr: stderr.String()}
 	if stdout.exceeded || stderr.exceeded {
-		err = errors.Join(err, fmt.Errorf("output limit exceeded"))
+		err = errors.Join(err, errCommandOutputLimit)
 	}
 	if p.logger != nil {
 		p.logger.Debug("Docker Sandboxes command completed", "operation", request.operation, "executionDuration", time.Since(commandStarted), "contextError", ctx.Err())
