@@ -1481,7 +1481,7 @@ func detectInitProviderPrerequisites(ctx context.Context, hostPlatform sandboxpr
 			var failure *sandboxcli.DiagnosticError
 			if errors.As(err, &failure) {
 				if guidance := failure.Guidance(); guidance != "" {
-					result.DockerSandboxesStatus += "\n     Action: " + guidance + " Press R to recheck."
+					result.DockerSandboxesStatus += "\n     Action: " + guidance
 				}
 			}
 		}

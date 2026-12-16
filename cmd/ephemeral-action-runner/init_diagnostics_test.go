@@ -54,10 +54,13 @@ esac
 		return out.String()
 	}
 	failed := prompt("timeout", "1", "R\n")
-	for _, want := range []string{"UNAVAILABLE", "exit status 1", "authentication", "check timed out", "within 5s", "Docker's sign-in service", "Press R"} {
+	for _, want := range []string{"UNAVAILABLE", "exit status 1", "authentication", "check timed out", "within 5s", "Docker's sign-in service", "R. Refresh provider prerequisites"} {
 		if !strings.Contains(failed, want) {
 			t.Errorf("timeout omitted %q:\n%s", want, failed)
 		}
+	}
+	if strings.Contains(failed, "Press R") {
+		t.Errorf("diagnostic guidance repeated the menu shortcut:\n%s", failed)
 	}
 	ready := prompt("ready", "0", "\n")
 	for _, want := range []string{"1. Docker Sandboxes — recommended (default)", "16 pass, 2 warn, 0 fail, 3 skip", "root-user", "regular user", "zfs-offset-sync", "image builds"} {
